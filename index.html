@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Quadra — Self-Studio Photobooth</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans (clean geometric) & JetBrains Mono (metadata/stamps) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        alabaster: '#F7F7F5',
+                        obsidian: '#111111',
+                        slateMuted: '#6B7280',
+                        accentRed: '#E11D48',
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    boxShadow: {
+                        card: '0 2px 12px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.04)',
+                        'card-hover': '0 12px 30px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.04)',
+                        print: '0 24px 60px -12px rgba(17, 17, 17, 0.16), 0 8px 20px -6px rgba(17, 17, 17, 0.08)',
+                        pill: '0 8px 24px rgba(0, 0, 0, 0.04)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #F7F7F5;
+            color: #111111;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.35s ease;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Hide scrollbars on mobile horizontal swatch strip */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Prevent iOS auto-zoom on input focus */
+        @media (max-width: 639px) {
+            input[type="text"] {
+                font-size: 16px;
+            }
+        }
+
+        /* Screen light swatch active state */
+        .light-swatch {
+            transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.15s ease;
+        }
+        .light-swatch:hover {
+            transform: scale(1.12);
+        }
+        .light-swatch.selected {
+            box-shadow: 0 0 0 2px #111111, 0 0 0 4px rgba(255, 255, 255, 0.9);
+            transform: scale(1.08);
+        }
+
+        .hairline {
+            border: 1px solid rgba(0, 0, 0, 0.08);
+        }
+
+        .glass-pill {
+            background: rgba(255, 255, 255, 0.82);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(0, 0, 0, 0.08);
+        }
+
+        /* Tactile studio button interactions */
+        .btn-studio {
+            transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+        }
+        .btn-studio:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+
+        /* Live REC dot pulse */
+        @keyframes recPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+        .rec-dot {
+            animation: recPulse 1.8s ease-in-out infinite;
+        }
+
+        /* Camera flash overlay */
+        @keyframes cameraFlash {
+            0% { opacity: 0; }
+            12% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+        .flash-active {
+            animation: cameraFlash 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Countdown scale transition */
+        @keyframes countdownPop {
+            0% { transform: scale(0.7); opacity: 0; }
+            35% { transform: scale(1.04); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.92; }
+        }
+        .countdown-animate {
+            animation: countdownPop 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Gentle float for hero sample strip */
+        @keyframes subtleFloat {
+            0%, 100% { transform: translateY(0px) rotate(1.5deg); }
+            50% { transform: translateY(-8px) rotate(0.5deg); }
+        }
+        .float-print {
+            animation: subtleFloat 6s ease-in-out infinite;
+        }
+
+        /* Screen switching */
+        .screen {
+            display: none;
+            opacity: 0;
+            transition: opacity 0.28s ease;
+        }
+        .screen.active {
+            display: flex;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="min-h-[100dvh] flex flex-col selection:bg-obsidian selection:text-white">
+
+    <!-- Camera Flash Overlay -->
+    <div id="flashOverlay" class="fixed inset-0 bg-white pointer-events-none z-50 opacity-0"></div>
+
+    <!-- Minimalist Toast Notification (No alert/confirm) -->
+    <div id="toastBox" class="fixed bottom-5 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] bg-obsidian text-white px-4 sm:px-5 py-2.5 rounded-full text-xs font-medium tracking-wide shadow-print opacity-0 pointer-events-none transition-all duration-200 flex items-center gap-2 whitespace-nowrap">
+        <span class="w-1.5 h-1.5 rounded-full bg-accentRed shrink-0"></span>
+        <span id="toastText" class="truncate">Ready</span>
+    </div>
+
+    <!-- Top Floating Header -->
+    <header class="w-full max-w-6xl mx-auto px-3 sm:px-8 pt-3.5 sm:pt-5 pb-2.5 sm:pb-3 flex items-center justify-between gap-2 sm:gap-4 z-20">
+        <!-- Brand Mark -->
+        <button onclick="stopCameraAndGo('welcome')" class="flex items-center gap-2 sm:gap-2.5 group focus:outline-none shrink-0">
+            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-obsidian text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                <span class="font-mono text-xs sm:text-sm font-semibold tracking-tighter">Q</span>
+            </div>
+            <div class="flex flex-col text-left leading-tight">
+                <span class="font-bold text-sm sm:text-base tracking-tight text-obsidian uppercase">Quadra</span>
+                <span class="hidden sm:block font-mono text-[10px] uppercase tracking-widest text-slateMuted">by Kiel</span>
+            </div>
+        </button>
+
+        <!-- Center Glassmorphic Floating Step Pill (Visible during session) -->
+        <nav id="stepBar" class="hidden glass-pill shadow-pill rounded-full px-1.5 sm:px-2 py-1 sm:py-1.5 items-center gap-0.5 sm:gap-2">
+            <div id="step-1" class="step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium transition-all flex items-center gap-1 sm:gap-1.5">
+                <span>01</span><span class="hidden sm:inline font-sans">Layout</span>
+            </div>
+            <span class="text-black/15 text-[10px] sm:text-xs">·</span>
+            <div id="step-2" class="step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium transition-all flex items-center gap-1 sm:gap-1.5">
+                <span>02</span><span class="hidden sm:inline font-sans">Capture</span>
+            </div>
+            <span class="text-black/15 text-[10px] sm:text-xs">·</span>
+            <div id="step-3" class="step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium transition-all flex items-center gap-1 sm:gap-1.5">
+                <span>03</span><span class="hidden sm:inline font-sans">Style</span>
+            </div>
+            <span class="text-black/15 text-[10px] sm:text-xs">·</span>
+            <div id="step-4" class="step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium transition-all flex items-center gap-1 sm:gap-1.5">
+                <span>04</span><span class="hidden sm:inline font-sans">Save</span>
+            </div>
+        </nav>
+
+        <!-- Header Right Controls: Screen Light + Sound -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
+            <!-- Screen Light Button (Shown on Capture Screen) -->
+            <button id="screenLightHeaderBtn" onclick="toggleScreenLightPopover(event)" title="Choose static screen light" class="hidden btn-studio glass-pill rounded-full px-2.5 sm:px-3.5 py-2 items-center gap-1.5 sm:gap-2 text-xs font-medium text-obsidian hover:bg-white shadow-sm shrink-0">
+                <span id="screenLightBtnDot" class="w-3 h-3 rounded-full border border-black/20 bg-neutral-200 shrink-0 transition-colors"></span>
+                <span class="hidden sm:inline">Light</span>
+            </button>
+
+            <!-- Mute / Sound Toggle (Shown on Capture Screen) -->
+            <button id="muteBtn" onclick="toggleMute()" title="Toggle shutter sound" class="hidden btn-studio glass-pill rounded-full px-2.5 sm:px-3.5 py-2 items-center gap-1.5 sm:gap-2 text-xs font-medium text-obsidian hover:bg-white shadow-sm shrink-0">
+                <span id="iconSoundOn" class="flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Sound</span>
+                </span>
+                <span id="iconSoundOff" class="hidden flex items-center gap-1.5 text-slateMuted">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Muted</span>
+                </span>
+            </button>
+
+            <!-- Floating Screen Light Picker Popover (appears only when clicked) -->
+            <div id="screenLightPopover" class="hidden fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 z-50 sm:w-80 bg-white/95 backdrop-blur-xl rounded-2xl p-4 hairline shadow-print">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <svg class="w-3.5 h-3.5 text-obsidian shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                        </svg>
+                        <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-obsidian whitespace-nowrap">Screen Light</span>
+                        <span id="screenLightNameLabel" class="font-mono text-[10px] text-slateMuted truncate">· Off</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button id="screenLightToggle" onclick="toggleScreenLight()" class="btn-studio px-2.5 py-1 rounded-full font-mono text-[10px] font-semibold bg-neutral-200/80 text-slateMuted transition-all">
+                            Off
+                        </button>
+                        <button onclick="closeScreenLightPopover()" aria-label="Close" class="w-6 h-6 rounded-full hover:bg-neutral-100 text-slateMuted hover:text-obsidian flex items-center justify-center text-sm leading-none transition-colors">
+                            ×
+                        </button>
+                    </div>
+                </div>
+
+                <div id="screenLightSwatches" class="grid grid-cols-7 sm:grid-cols-8 gap-2 justify-items-center py-0.5">
+                    <!-- Swatches rendered by JS from SCREEN_LIGHT_COLORS -->
+                    <label title="Custom color" class="light-swatch relative w-7 h-7 sm:w-6 sm:h-6 rounded-full cursor-pointer border border-black/15 overflow-hidden flex items-center justify-center bg-[conic-gradient(#ff9ebb,#fff1b8,#d1fae5,#cdeeff,#e6d9ff,#ff9ebb)]">
+                        <input type="color" id="customLightInput" value="#FFE8D6" oninput="setScreenLightColor(this.value, 'Custom')" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                    </label>
+                </div>
+                <p class="mt-3 text-[10px] font-mono text-slateMuted text-center">Static color stays lit while capturing (no harsh flash)</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-8 pb-6 sm:pb-10 flex flex-col justify-center">
+
+        <!-- ========================================== -->
+        <!-- 1. WELCOME SCREEN                          -->
+        <!-- ========================================== -->
+        <section id="screen-welcome" class="screen active flex-col lg:flex-row items-center justify-between gap-8 lg:gap-16 py-4 sm:py-10 my-auto">
+            <!-- Left: Editorial Hero -->
+            <div class="flex-1 text-center lg:text-left max-w-xl">
+                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white hairline shadow-sm mb-4 sm:mb-6">
+                    <span class="w-2 h-2 rounded-full bg-accentRed rec-dot"></span>
+                    <span class="font-mono text-[10px] sm:text-[11px] font-medium uppercase tracking-widest text-slateMuted">Kiosk Ready · High-Res PNG</span>
+                </div>
+
+                <h1 class="text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.08] sm:leading-[1.06] text-obsidian mb-4 sm:mb-5">
+                    Quadra.<br>Modern portraits, instantly.
+                </h1>
+
+                <p class="text-slateMuted text-sm sm:text-lg leading-relaxed mb-6 sm:mb-9 max-w-md mx-auto lg:mx-0">
+                    Quadra is a minimalist self-studio photobooth right in your browser. Choose a layout, strike a pose, and export a crisp digital photo strip.
+                </p>
+
+                <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
+                    <button onclick="goToScreen('layout')" class="btn-studio w-full sm:w-auto px-8 py-3.5 sm:py-4 rounded-2xl bg-obsidian text-white font-semibold text-sm sm:text-base tracking-tight shadow-print hover:bg-neutral-800 flex items-center justify-center gap-2.5">
+                        <span>Start Session</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6"></path>
+                        </svg>
+                    </button>
+                    <button onclick="loadDemoModeDirect()" class="btn-studio w-full sm:w-auto px-6 py-3.5 sm:py-4 rounded-2xl bg-white hairline text-obsidian font-medium text-sm hover:bg-neutral-50 shadow-card flex items-center justify-center gap-2">
+                        <span>Preview Demo Strip</span>
+                    </button>
+                </div>
+
+                <!-- Minimalist Spec Metadata -->
+                <div class="mt-6 sm:mt-9 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 sm:gap-x-6 gap-y-1.5 font-mono text-[10px] sm:text-[11px] text-slateMuted uppercase tracking-wider">
+                    <span>4 Layouts</span>
+                    <span>·</span>
+                    <span>Live Camera / Upload</span>
+                    <span>·</span>
+                    <span>Static Screen Light</span>
+                </div>
+            </div>
+
+            <!-- Right: Sample Physical Print Strip -->
+            <div class="relative flex items-center justify-center lg:pr-8">
+                <div class="float-print bg-white rounded-sm p-3 sm:p-3.5 pb-5 sm:pb-6 hairline shadow-print w-44 sm:w-56">
+                    <div class="flex flex-col gap-2">
+                        <div class="aspect-[4/3] bg-neutral-100 overflow-hidden flex items-center justify-center relative">
+                            <span class="font-mono text-[10px] text-neutral-400 tracking-widest">01 / POSE</span>
+                        </div>
+                        <div class="aspect-[4/3] bg-neutral-200/80 overflow-hidden flex items-center justify-center relative">
+                            <span class="font-mono text-[10px] text-neutral-500 tracking-widest">02 / SMILE</span>
+                        </div>
+                        <div class="aspect-[4/3] bg-neutral-800 overflow-hidden flex items-center justify-center relative">
+                            <span class="font-mono text-[10px] text-neutral-400 tracking-widest">03 / CANDID</span>
+                        </div>
+                        <div class="aspect-[4/3] bg-stone-200 overflow-hidden flex items-center justify-center relative">
+                            <span class="font-mono text-[10px] text-stone-500 tracking-widest">04 / FRAME</span>
+                        </div>
+                    </div>
+                    <div class="pt-4 text-center">
+                        <p id="heroDateStamp" class="font-mono text-[10px] font-semibold text-obsidian tracking-widest uppercase">QUADRA · DEC 20, 2026</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 2. LAYOUT SELECTION SCREEN                 -->
+        <!-- ========================================== -->
+        <section id="screen-layout" class="screen flex-col items-center justify-center py-4 sm:py-6 my-auto w-full">
+            <div class="text-center mb-6 sm:mb-9">
+                <p class="font-mono text-[11px] uppercase tracking-widest text-slateMuted mb-1.5 sm:mb-2">Step 01</p>
+                <h2 class="text-2xl sm:text-4xl font-bold tracking-tight text-obsidian">Select a layout</h2>
+                <p class="text-slateMuted text-xs sm:text-base mt-1.5 px-2">Choose your preferred print format to begin capturing.</p>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 w-full max-w-4xl">
+                <!-- 1x4 Strip -->
+                <button onclick="selectLayout('1x4')" class="btn-studio group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 hairline shadow-card hover:shadow-card-hover hover:border-obsidian/25 flex flex-col items-center text-center focus:outline-none">
+                    <div class="h-28 sm:h-36 flex items-center justify-center mb-3 sm:mb-4">
+                        <div class="w-11 sm:w-12 bg-alabaster hairline rounded-sm p-1.5 flex flex-col gap-1 group-hover:scale-105 transition-transform shadow-sm">
+                            <div class="h-4 sm:h-5 bg-neutral-300 group-hover:bg-obsidian transition-colors"></div>
+                            <div class="h-4 sm:h-5 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-75"></div>
+                            <div class="h-4 sm:h-5 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-100"></div>
+                            <div class="h-4 sm:h-5 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-150"></div>
+                            <div class="h-1.5"></div>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-obsidian text-sm sm:text-base">1×4 Strip</h3>
+                    <p class="font-mono text-[10px] sm:text-[11px] text-slateMuted mt-1">4 shots · 2×6 in</p>
+                </button>
+
+                <!-- 2x2 Grid -->
+                <button onclick="selectLayout('2x2')" class="btn-studio group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 hairline shadow-card hover:shadow-card-hover hover:border-obsidian/25 flex flex-col items-center text-center focus:outline-none">
+                    <div class="h-28 sm:h-36 flex items-center justify-center mb-3 sm:mb-4">
+                        <div class="w-20 sm:w-24 bg-alabaster hairline rounded-sm p-1.5 grid grid-cols-2 gap-1 group-hover:scale-105 transition-transform shadow-sm">
+                            <div class="h-7 sm:h-9 bg-neutral-300 group-hover:bg-obsidian transition-colors"></div>
+                            <div class="h-7 sm:h-9 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-75"></div>
+                            <div class="h-7 sm:h-9 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-100"></div>
+                            <div class="h-7 sm:h-9 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-150"></div>
+                            <div class="col-span-2 h-2"></div>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-obsidian text-sm sm:text-base">2×2 Grid</h3>
+                    <p class="font-mono text-[10px] sm:text-[11px] text-slateMuted mt-1">4 shots · 4×4 in</p>
+                </button>
+
+                <!-- 1x3 Strip -->
+                <button onclick="selectLayout('1x3')" class="btn-studio group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 hairline shadow-card hover:shadow-card-hover hover:border-obsidian/25 flex flex-col items-center text-center focus:outline-none">
+                    <div class="h-28 sm:h-36 flex items-center justify-center mb-3 sm:mb-4">
+                        <div class="w-12 sm:w-14 bg-alabaster hairline rounded-sm p-1.5 flex flex-col gap-1 group-hover:scale-105 transition-transform shadow-sm">
+                            <div class="h-6 sm:h-7 bg-neutral-300 group-hover:bg-obsidian transition-colors"></div>
+                            <div class="h-6 sm:h-7 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-75"></div>
+                            <div class="h-6 sm:h-7 bg-neutral-300 group-hover:bg-obsidian transition-colors delay-150"></div>
+                            <div class="h-2"></div>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-obsidian text-sm sm:text-base">1×3 Strip</h3>
+                    <p class="font-mono text-[10px] sm:text-[11px] text-slateMuted mt-1">3 shots · 2×5 in</p>
+                </button>
+
+                <!-- Solo Polaroid -->
+                <button onclick="selectLayout('1x1')" class="btn-studio group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 hairline shadow-card hover:shadow-card-hover hover:border-obsidian/25 flex flex-col items-center text-center focus:outline-none">
+                    <div class="h-28 sm:h-36 flex items-center justify-center mb-3 sm:mb-4">
+                        <div class="w-20 sm:w-24 bg-alabaster hairline rounded-sm p-1.5 sm:p-2 pb-5 sm:pb-6 group-hover:scale-105 transition-transform shadow-sm">
+                            <div class="h-16 sm:h-20 bg-neutral-300 group-hover:bg-obsidian transition-colors"></div>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-obsidian text-sm sm:text-base">Solo Polaroid</h3>
+                    <p class="font-mono text-[10px] sm:text-[11px] text-slateMuted mt-1">1 shot · 3×4 in</p>
+                </button>
+            </div>
+
+            <button onclick="goToScreen('welcome')" class="mt-7 sm:mt-9 text-xs font-medium text-slateMuted hover:text-obsidian transition-colors">
+                ← Back to welcome
+            </button>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 3. CAPTURE SCREEN                          -->
+        <!-- ========================================== -->
+        <section id="screen-capture" class="screen flex-col items-center justify-center py-1 sm:py-2 my-auto w-full">
+            <div class="w-full max-w-2xl flex flex-col items-center">
+
+                <!-- Minimalist Camera Top Bar -->
+                <div class="w-full flex items-center justify-between gap-1.5 sm:gap-2 mb-2.5 sm:mb-3">
+                    <button onclick="stopCameraAndGo('layout')" class="btn-studio px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-white hairline text-[11px] sm:text-xs font-medium text-obsidian hover:bg-neutral-50 shadow-sm whitespace-nowrap shrink-0">
+                        ← Layouts
+                    </button>
+
+                    <!-- Shot Progress Pill -->
+                    <div class="flex items-center gap-1.5 sm:gap-2.5 px-2.5 sm:px-4 py-1.5 rounded-full bg-white hairline shadow-sm min-w-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-accentRed rec-dot shrink-0"></span>
+                        <span id="shotCounterText" class="font-mono text-[10px] sm:text-[11px] font-semibold tracking-wider text-obsidian uppercase whitespace-nowrap">Photo 1 of 4</span>
+                        <div id="progressDots" class="hidden sm:flex items-center gap-1 ml-0.5"></div>
+                    </div>
+
+                    <!-- Timer Selector -->
+                    <div class="flex items-center bg-white hairline rounded-full p-0.5 shadow-sm shrink-0">
+                        <button onclick="setTimer(3)" id="timer3Btn" class="px-2.5 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium bg-obsidian text-white transition-all">3s</button>
+                        <button onclick="setTimer(5)" id="timer5Btn" class="px-2.5 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium text-slateMuted hover:text-obsidian transition-all">5s</button>
+                    </div>
+                </div>
+
+                <!-- Sleek Camera Viewfinder -->
+                <div class="relative w-full aspect-[4/3] max-h-[42vh] sm:max-h-[50vh] bg-neutral-900 rounded-2xl sm:rounded-3xl overflow-hidden shadow-print hairline">
+                    <video id="videoFeed" autoplay playsinline muted class="w-full h-full object-cover transition-transform duration-200 -scale-x-100"></video>
+
+                    <!-- Viewfinder Corner Guides -->
+                    <div class="pointer-events-none absolute inset-3 sm:inset-5">
+                        <div class="absolute top-0 left-0 w-5 h-5 sm:w-6 sm:h-6 border-t-2 border-l-2 border-white/60 rounded-tl-sm"></div>
+                        <div class="absolute top-0 right-0 w-5 h-5 sm:w-6 sm:h-6 border-t-2 border-r-2 border-white/60 rounded-tr-sm"></div>
+                        <div class="absolute bottom-0 left-0 w-5 h-5 sm:w-6 sm:h-6 border-b-2 border-l-2 border-white/60 rounded-bl-sm"></div>
+                        <div class="absolute bottom-0 right-0 w-5 h-5 sm:w-6 sm:h-6 border-b-2 border-r-2 border-white/60 rounded-br-sm"></div>
+                    </div>
+
+                    <!-- Mirror & Switch Camera Controls -->
+                    <div class="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
+                        <button id="switchCamBtn" onclick="switchCamera()" title="Switch front / back camera" class="btn-studio px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-black/50 backdrop-blur-md text-white border border-white/15 font-mono text-[10px] sm:text-[11px] flex items-center gap-1 sm:gap-1.5 hover:bg-black/70">
+                            <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                            </svg>
+                            <span id="switchCamLabel">Front</span>
+                        </button>
+                        <button id="mirrorBtn" onclick="toggleMirror()" title="Flip camera horizontally" class="btn-studio px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-black/50 backdrop-blur-md text-white border border-white/15 font-mono text-[10px] sm:text-[11px] flex items-center gap-1 sm:gap-1.5 hover:bg-black/70">
+                            <span>⇄</span>
+                            <span class="hidden xs:inline sm:inline">Mirror</span>
+                        </button>
+                    </div>
+
+                    <!-- Camera Unavailable Fallback -->
+                    <div id="cameraFallback" class="hidden absolute inset-0 bg-neutral-900 flex-col items-center justify-center text-white p-4 sm:p-6 text-center z-10">
+                        <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mb-3 sm:mb-4">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white/80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                            </svg>
+                        </div>
+                        <p class="font-semibold text-base sm:text-lg tracking-tight mb-1">Camera unavailable</p>
+                        <p class="text-neutral-400 text-xs sm:text-sm max-w-xs mb-4 sm:mb-6 leading-relaxed">Allow camera access to shoot live, or continue instantly with uploads or demo portraits.</p>
+                        <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+                            <label class="btn-studio cursor-pointer px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-white text-obsidian font-semibold text-xs hover:bg-neutral-100">
+                                Upload Photos
+                                <input type="file" id="uploadInput" accept="image/*" multiple class="hidden" onchange="handleFileUpload(event)">
+                            </label>
+                            <button onclick="generateDemoShots()" class="btn-studio px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-white/10 border border-white/20 text-white font-medium text-xs hover:bg-white/20">
+                                Use Demo Shots
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Minimalist Countdown Overlay -->
+                    <div id="countdownOverlay" class="hidden absolute inset-0 flex flex-col items-center justify-center pointer-events-none bg-black/35 backdrop-blur-[2px] z-20">
+                        <span id="countdownNumber" class="font-sans text-7xl sm:text-9xl font-light text-white tracking-tighter">3</span>
+                        <span id="countdownLabel" class="font-mono text-[11px] sm:text-xs uppercase tracking-widest text-white/80 mt-2">Ready</span>
+                    </div>
+                </div>
+
+                <!-- Mini Thumbnail Strip -->
+                <div id="takenThumbs" class="flex items-center justify-center flex-wrap gap-2 mt-2 min-h-[1.75rem] sm:min-h-[2.25rem]"></div>
+
+                <!-- Tactile Circular Shutter & Controls -->
+                <div class="flex items-center justify-center gap-3 sm:gap-10 mt-1 sm:mt-2 w-full px-1">
+                    <button id="retakeLastBtn" onclick="retakeLastShot()" disabled class="btn-studio flex-1 sm:flex-none max-w-[112px] sm:w-28 py-2.5 rounded-full bg-white hairline text-obsidian font-medium text-xs shadow-sm disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap">
+                        Retake Last
+                    </button>
+
+                    <!-- Huge Circular Studio Shutter Button -->
+                    <button id="shutterBtn" onclick="startCountdown()" aria-label="Take Photo" class="btn-studio relative w-[68px] h-[68px] sm:w-[76px] sm:h-[76px] shrink-0 rounded-full bg-white border-4 border-obsidian/15 shadow-print flex items-center justify-center hover:border-obsidian/30 group focus:outline-none">
+                        <span class="w-11 h-11 sm:w-[52px] sm:h-[52px] rounded-full bg-obsidian group-hover:bg-accentRed transition-colors flex items-center justify-center">
+                            <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/90"></span>
+                        </span>
+                    </button>
+
+                    <button id="finishShotsBtn" onclick="proceedToCustomize()" disabled class="btn-studio flex-1 sm:flex-none max-w-[112px] sm:w-28 py-2.5 rounded-full bg-obsidian text-white font-semibold text-xs shadow-sm disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap">
+                        Style →
+                    </button>
+                </div>
+
+                <!-- Upload Fallback Link -->
+                <div class="mt-2 sm:mt-2.5">
+                    <label class="cursor-pointer font-mono text-[11px] text-slateMuted hover:text-obsidian underline underline-offset-4 transition-colors">
+                        Or upload images from device
+                        <input type="file" accept="image/*" multiple class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 4. CUSTOMIZE & DOWNLOAD SCREEN             -->
+        <!-- ========================================== -->
+        <section id="screen-customize" class="screen flex-col lg:flex-row items-center lg:items-start justify-center gap-6 lg:gap-14 py-2 sm:py-4 my-auto w-full">
+
+            <!-- Left: Physical Print Preview -->
+            <div class="flex flex-col items-center w-full lg:w-auto">
+                <div class="p-3 sm:p-5 bg-white/60 rounded-2xl sm:rounded-3xl hairline flex items-center justify-center max-w-full">
+                    <canvas id="stripCanvas" class="max-h-[54vh] sm:max-h-[68vh] max-w-full w-auto h-auto rounded-sm shadow-print"></canvas>
+                </div>
+            </div>
+
+            <!-- Right: Clean Studio Editor Panel -->
+            <div class="w-full max-w-sm bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-7 hairline shadow-card flex flex-col gap-5 sm:gap-6">
+                <div>
+                    <p class="font-mono text-[11px] uppercase tracking-widest text-slateMuted mb-1">Step 03</p>
+                    <h2 class="text-2xl font-bold tracking-tight text-obsidian">Customize strip</h2>
+                </div>
+
+                <!-- Frame Color Swatches -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="font-mono text-[10px] font-medium uppercase tracking-widest text-slateMuted">Frame Color</label>
+                        <span id="frameColorName" class="font-mono text-[10px] text-slateMuted">Crisp White</span>
+                    </div>
+                    <div id="frameColorOptions" class="flex flex-wrap gap-2">
+                        <!-- Neutrals -->
+                        <button onclick="setFrameColor('#FFFFFF', '#111111', 'Crisp White')" data-color="#FFFFFF" title="Crisp White" class="color-swatch w-7 h-7 rounded-full bg-white ring-2 ring-obsidian ring-offset-2 border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#F7F5F0', '#111111', 'Soft Cream')" data-color="#F7F5F0" title="Soft Cream" class="color-swatch w-7 h-7 rounded-full bg-[#F7F5F0] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#EAE6DF', '#111111', 'Warm Stone')" data-color="#EAE6DF" title="Warm Stone" class="color-swatch w-7 h-7 rounded-full bg-[#EAE6DF] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#D1D5DB', '#111111', 'Cool Silver')" data-color="#D1D5DB" title="Cool Silver" class="color-swatch w-7 h-7 rounded-full bg-[#D1D5DB] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#334155', '#FFFFFF', 'Slate Gray')" data-color="#334155" title="Slate Gray" class="color-swatch w-7 h-7 rounded-full bg-[#334155] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#111111', '#FFFFFF', 'Matte Black')" data-color="#111111" title="Matte Black" class="color-swatch w-7 h-7 rounded-full bg-[#111111] border border-black/10 transition-transform hover:scale-110"></button>
+                        <!-- Pastels -->
+                        <button onclick="setFrameColor('#FDE2E4', '#111111', 'Soft Blush')" data-color="#FDE2E4" title="Soft Blush" class="color-swatch w-7 h-7 rounded-full bg-[#FDE2E4] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#FFB3C6', '#111111', 'Bubblegum')" data-color="#FFB3C6" title="Bubblegum" class="color-swatch w-7 h-7 rounded-full bg-[#FFB3C6] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#FFDCC2', '#111111', 'Peach')" data-color="#FFDCC2" title="Peach" class="color-swatch w-7 h-7 rounded-full bg-[#FFDCC2] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#FEF3C7', '#111111', 'Butter')" data-color="#FEF3C7" title="Butter" class="color-swatch w-7 h-7 rounded-full bg-[#FEF3C7] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#DCE5DD', '#111111', 'Sage')" data-color="#DCE5DD" title="Sage" class="color-swatch w-7 h-7 rounded-full bg-[#DCE5DD] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#D1FAE5', '#111111', 'Mint')" data-color="#D1FAE5" title="Mint" class="color-swatch w-7 h-7 rounded-full bg-[#D1FAE5] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#DCE3EB', '#111111', 'Sky Slate')" data-color="#DCE3EB" title="Sky Slate" class="color-swatch w-7 h-7 rounded-full bg-[#DCE3EB] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#BAE6FD', '#111111', 'Baby Blue')" data-color="#BAE6FD" title="Baby Blue" class="color-swatch w-7 h-7 rounded-full bg-[#BAE6FD] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#E9D5FF', '#111111', 'Lavender')" data-color="#E9D5FF" title="Lavender" class="color-swatch w-7 h-7 rounded-full bg-[#E9D5FF] border border-black/10 transition-transform hover:scale-110"></button>
+                        <!-- Bold & Moody Prints -->
+                        <button onclick="setFrameColor('#E11D48', '#FFFFFF', 'Cherry Red')" data-color="#E11D48" title="Cherry Red" class="color-swatch w-7 h-7 rounded-full bg-[#E11D48] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#7F1D1D', '#FFFFFF', 'Burgundy')" data-color="#7F1D1D" title="Burgundy" class="color-swatch w-7 h-7 rounded-full bg-[#7F1D1D] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#166534', '#FFFFFF', 'Forest')" data-color="#166534" title="Forest" class="color-swatch w-7 h-7 rounded-full bg-[#166534] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#1E3A8A', '#FFFFFF', 'Navy Blue')" data-color="#1E3A8A" title="Navy Blue" class="color-swatch w-7 h-7 rounded-full bg-[#1E3A8A] border border-black/10 transition-transform hover:scale-110"></button>
+                        <button onclick="setFrameColor('#581C87', '#FFFFFF', 'Deep Plum')" data-color="#581C87" title="Deep Plum" class="color-swatch w-7 h-7 rounded-full bg-[#581C87] border border-black/10 transition-transform hover:scale-110"></button>
+                        <!-- Custom Frame Color Picker -->
+                        <label title="Custom frame color" class="color-swatch relative w-7 h-7 rounded-full cursor-pointer border border-black/15 overflow-hidden flex items-center justify-center bg-[conic-gradient(#ff9ebb,#fff1b8,#d1fae5,#cdeeff,#e6d9ff,#ff9ebb)] transition-transform hover:scale-110">
+                            <input type="color" id="customFrameInput" value="#E0E7FF" oninput="setCustomFrameColor(this.value)" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Filters (IG Story + Studio Presets — Pixel Engine for iOS & Android) -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="font-mono text-[10px] font-medium uppercase tracking-widest text-slateMuted">Filter</label>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button onclick="setFilter('natural')" id="filter-natural" class="filter-btn py-2 rounded-xl text-[11px] font-semibold bg-obsidian text-white transition-all">Natural</button>
+                        <button onclick="setFilter('paris')" id="filter-paris" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Paris</button>
+                        <button onclick="setFilter('oslo')" id="filter-oslo" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Oslo</button>
+                        <button onclick="setFilter('lagos')" id="filter-lagos" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Lagos</button>
+                        <button onclick="setFilter('melbourne')" id="filter-melbourne" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Melbourne</button>
+                        <button onclick="setFilter('tokyo')" id="filter-tokyo" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Tokyo</button>
+                        <button onclick="setFilter('jakarta')" id="filter-jakarta" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Jakarta</button>
+                        <button onclick="setFilter('rio')" id="filter-rio" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Rio</button>
+                        <button onclick="setFilter('clarendon')" id="filter-clarendon" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Clarendon</button>
+                        <button onclick="setFilter('gingham')" id="filter-gingham" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Gingham</button>
+                        <button onclick="setFilter('juno')" id="filter-juno" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Juno</button>
+                        <button onclick="setFilter('noir')" id="filter-noir" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Noir</button>
+                        <button onclick="setFilter('vintage')" id="filter-vintage" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Vintage</button>
+                        <button onclick="setFilter('rosy')" id="filter-rosy" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Rosy</button>
+                        <button onclick="setFilter('sepia')" id="filter-sepia" class="filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all">Sepia</button>
+                    </div>
+                </div>
+
+                <!-- Caption & Toggleable Date Stamp -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="font-mono text-[10px] font-medium uppercase tracking-widest text-slateMuted">Caption &amp; Date</label>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggleStamp" checked onchange="renderStrip()" class="sr-only peer">
+                            <div class="w-9 h-5 bg-neutral-200 rounded-full peer peer-checked:bg-obsidian transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                        </label>
+                    </div>
+                    <input type="text" id="captionInput" value="" placeholder="Optional caption..." maxlength="26" oninput="renderStrip()" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster hairline text-xs font-medium text-obsidian placeholder:text-slateMuted/60 focus:outline-none focus:border-obsidian/40">
+                </div>
+
+                <!-- Download & New Session Actions -->
+                <div class="flex flex-col gap-2.5 pt-2">
+                    <button onclick="downloadStrip()" class="btn-studio w-full py-3.5 rounded-2xl bg-obsidian text-white font-semibold text-sm shadow-print hover:bg-neutral-800 flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        <span>Download PNG</span>
+                    </button>
+                    <button onclick="startNewSession()" class="btn-studio w-full py-3 rounded-2xl bg-white hairline text-obsidian font-medium text-xs hover:bg-neutral-50 transition-colors">
+                        New Session / Retake
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Hidden Capture Canvas -->
+    <canvas id="captureCanvas" class="hidden"></canvas>
+
+    <script>
+        /**
+         * Quadra — Modern Minimalist Self-Studio Logic
+         * Self-contained state, Web Audio API shutter/beep synthesis, camera controller, and canvas strip compositor.
+         */
+
+        const formatToday = () => {
+            const d = new Date();
+            return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).toUpperCase();
+        };
+
+        const STATE = {
+            layout: '1x4',
+            shotsRequired: 4,
+            capturedPhotos: [],
+            timerSeconds: 3,
+            facingMode: 'user',
+            isMirrored: true,
+            isMuted: false,
+            isCountingDown: false,
+            stream: null,
+            frameBg: '#FFFFFF',
+            frameText: '#111111',
+            filter: 'natural',
+            dateString: formatToday(),
+            currentScreen: 'welcome',
+            defaultBg: '#F7F7F5',
+            screenLightEnabled: false,
+            screenLightColor: '#FFF4E0',
+            screenLightName: 'Warm White'
+        };
+
+        const SCREEN_LIGHT_COLORS = [
+            // Whites & Neutrals
+            { name: 'Pure White', hex: '#FFFFFF' },
+            { name: 'Warm White', hex: '#FFF4E0' },
+            { name: 'Cool Ice', hex: '#E8F4FF' },
+            { name: 'Soft Pearl', hex: '#F3F4F6' },
+
+            // Reds & Pinks
+            { name: 'Soft Pink', hex: '#FFD6E0' },
+            { name: 'Rose Blush', hex: '#FF9EBB' },
+            { name: 'Hot Pink', hex: '#FF5FA2' },
+            { name: 'Coral Red', hex: '#FF6B6B' },
+            { name: 'Bright Red', hex: '#FF4D4D' },
+            { name: 'Watermelon', hex: '#FF758F' },
+
+            // Oranges & Yellows
+            { name: 'Peach Glow', hex: '#FFDCC2' },
+            { name: 'Soft Apricot', hex: '#FFC49B' },
+            { name: 'Sunset Orange', hex: '#FF9F43' },
+            { name: 'Cream Yellow', hex: '#FFF6CC' },
+            { name: 'Butter Yellow', hex: '#FEF08A' },
+            { name: 'Sunny Gold', hex: '#FDE047' },
+
+            // Greens
+            { name: 'Mint', hex: '#D1FAE5' },
+            { name: 'Soft Sage', hex: '#A7F3D0' },
+            { name: 'Lime Glow', hex: '#BEF264' },
+            { name: 'Spring Green', hex: '#6EE7B7' },
+            { name: 'Bright Mint', hex: '#34D399' },
+
+            // Blues & Teals
+            { name: 'Powder Blue', hex: '#E0F2FE' },
+            { name: 'Sky Blue', hex: '#BAE6FD' },
+            { name: 'Ice Cyan', hex: '#A5F3FC' },
+            { name: 'Aqua Cyan', hex: '#22D3EE' },
+            { name: 'Bright Blue', hex: '#60A5FA' },
+            { name: 'Cornflower', hex: '#818CF8' },
+
+            // Purples & Violets
+            { name: 'Soft Lavender', hex: '#EDE9FE' },
+            { name: 'Pastel Purple', hex: '#DDD6FE' },
+            { name: 'Lilac', hex: '#D8B4FE' },
+            { name: 'Orchid Pink', hex: '#F0ABFC' },
+            { name: 'Violet Glow', hex: '#C084FC' },
+            { name: 'Electric Violet', hex: '#A78BFA' }
+        ];
+
+        document.getElementById('heroDateStamp').textContent = `QUADRA · ${STATE.dateString}`;
+
+        const LAYOUT_META = {
+            '1x4': { shots: 4, label: '1×4 Strip' },
+            '2x2': { shots: 4, label: '2×2 Grid' },
+            '1x3': { shots: 3, label: '1×3 Strip' },
+            '1x1': { shots: 1, label: 'Solo Polaroid' },
+        };
+
+        /* Cross-browser pixel filter presets (works on iOS Safari, Android Chrome & Desktop) */
+        const FILTER_PRESETS = {
+            natural:   null,
+            // IG Story: Paris — bright, airy, creamy skin glow
+            paris:     { bright: 1.07, contrast: 0.96, sat: 0.92, rMul: 1.03, gMul: 1.01, bMul: 1.00, lift: 10 },
+            // IG Story: Oslo — cool, crisp, Scandinavian minimal tone
+            oslo:      { bright: 1.05, contrast: 1.08, sat: 0.80, rMul: 0.96, gMul: 1.00, bMul: 1.06, lift: 6 },
+            // IG Story: Lagos — bright sunny warmth & clean pop
+            lagos:     { bright: 1.08, contrast: 1.12, sat: 1.15, rMul: 1.05, gMul: 1.02, bMul: 0.93, lift: 4 },
+            // IG Story: Melbourne — cool moody contrast with subtle matte lift
+            melbourne: { bright: 0.98, contrast: 1.10, sat: 0.72, rMul: 0.95, gMul: 0.99, bMul: 1.04, lift: 12 },
+            // IG Story: Tokyo — crisp clean classic B&W
+            tokyo:     { grayscale: true, bright: 1.04, contrast: 1.16, lift: 2 },
+            // IG Story: Jakarta — rich golden tropical warmth
+            jakarta:   { bright: 1.03, contrast: 1.08, sat: 1.18, rMul: 1.07, gMul: 1.02, bMul: 0.88, lift: 5 },
+            // IG Story: Rio — vibrant warm sunset / magenta pop
+            rio:       { bright: 1.04, contrast: 1.10, sat: 1.24, rMul: 1.08, gMul: 0.97, bMul: 1.03, lift: 6 },
+            // Classic IG: Clarendon — punchy contrast, cool shadows, bright highlights
+            clarendon: { bright: 1.06, contrast: 1.22, sat: 1.22, rMul: 0.98, gMul: 1.01, bMul: 1.06, lift: 0 },
+            // Classic IG: Gingham — soft hazy vintage pastel fade
+            gingham:   { bright: 1.06, contrast: 0.88, sat: 0.78, sepia: 0.14, rMul: 1.03, gMul: 1.00, bMul: 0.98, lift: 16 },
+            // Classic IG: Juno — warm bright highlights, rich vivid tones
+            juno:      { bright: 1.04, contrast: 1.16, sat: 1.28, rMul: 1.04, gMul: 1.03, bMul: 0.95, lift: 2 },
+            // Studio: Noir — deep dramatic B&W
+            noir:      { grayscale: true, bright: 0.94, contrast: 1.42, lift: 0 },
+            // Studio: Vintage — nostalgic warm film
+            vintage:   { bright: 1.02, contrast: 1.04, sat: 0.84, sepia: 0.32, lift: 10 },
+            // Studio: Rosy — soft pink aesthetic glow
+            rosy:      { bright: 1.06, contrast: 0.98, sat: 1.08, rMul: 1.08, gMul: 0.96, bMul: 1.02, lift: 8 },
+            // Studio: Sepia — classic warm brown monochrome
+            sepia:     { bright: 0.99, contrast: 1.06, sepia: 0.82, lift: 4 }
+        };
+
+        function applyPixelFilter(ctx, x, y, w, h, filterKey) {
+            const p = FILTER_PRESETS[filterKey];
+            if (!p) return;
+
+            const imageData = ctx.getImageData(x, y, w, h);
+            const d = imageData.data;
+            const bright = p.bright ?? 1;
+            const contrast = p.contrast ?? 1;
+            const sat = p.sat ?? 1;
+            const sepia = p.sepia ?? 0;
+            const rMul = p.rMul ?? 1;
+            const gMul = p.gMul ?? 1;
+            const bMul = p.bMul ?? 1;
+            const lift = p.lift ?? 0;
+            const isGray = !!p.grayscale;
+
+            for (let i = 0; i < d.length; i += 4) {
+                let r = d[i];
+                let g = d[i + 1];
+                let b = d[i + 2];
+
+                // Grayscale
+                if (isGray) {
+                    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    r = g = b = lum;
+                } else {
+                    // Saturation
+                    if (sat !== 1) {
+                        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                        r = lum + (r - lum) * sat;
+                        g = lum + (g - lum) * sat;
+                        b = lum + (b - lum) * sat;
+                    }
+                    // Sepia blend
+                    if (sepia > 0) {
+                        const sr = r * 0.393 + g * 0.769 + b * 0.189;
+                        const sg = r * 0.349 + g * 0.686 + b * 0.168;
+                        const sb = r * 0.272 + g * 0.534 + b * 0.131;
+                        r = r * (1 - sepia) + sr * sepia;
+                        g = g * (1 - sepia) + sg * sepia;
+                        b = b * (1 - sepia) + sb * sepia;
+                    }
+                    // Color channel tint (warm/cool/rosy)
+                    r *= rMul;
+                    g *= gMul;
+                    b *= bMul;
+                }
+
+                // Brightness + Contrast + Shadow Lift (Matte/Fade)
+                r = ((r * bright - 128) * contrast + 128) + lift;
+                g = ((g * bright - 128) * contrast + 128) + lift;
+                b = ((b * bright - 128) * contrast + 128) + lift;
+
+                d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+                d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+                d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+            }
+
+            ctx.putImageData(imageData, x, y);
+        }
+
+        /* ----------------------------------------
+         * Web Audio Synthesizer (Zero External URLs)
+         * ---------------------------------------- */
+        let audioCtx = null;
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playBeep(isFinal = false) {
+            if (STATE.isMuted) return;
+            try {
+                ensureAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(isFinal ? 880 : 520, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.13);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.14);
+            } catch (e) { /* gracefully ignore */ }
+        }
+
+        function playShutterSound() {
+            if (STATE.isMuted) return;
+            try {
+                ensureAudio();
+                const bufferSize = audioCtx.sampleRate * 0.1;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.02));
+                }
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 2000;
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.26, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start();
+            } catch (e) { /* gracefully ignore */ }
+        }
+
+        function toggleMute() {
+            STATE.isMuted = !STATE.isMuted;
+            document.getElementById('iconSoundOn').classList.toggle('hidden', STATE.isMuted);
+            document.getElementById('iconSoundOff').classList.toggle('hidden', !STATE.isMuted);
+            showToast(STATE.isMuted ? 'Sound muted' : 'Sound enabled');
+        }
+
+        /* ----------------------------------------
+         * Navigation & Floating Step Pill
+         * ---------------------------------------- */
+        function goToScreen(name) {
+            STATE.currentScreen = name;
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            const target = document.getElementById(`screen-${name}`);
+            if (target) target.classList.add('active');
+
+            // Apply static screen light background only on the capture screen
+            applyScreenLight();
+
+            // Show Screen Light & Sound header buttons only on the capture screen
+            const lightBtn = document.getElementById('screenLightHeaderBtn');
+            if (lightBtn) {
+                lightBtn.classList.toggle('hidden', name !== 'capture');
+                lightBtn.classList.toggle('flex', name === 'capture');
+            }
+            const muteBtn = document.getElementById('muteBtn');
+            if (muteBtn) {
+                muteBtn.classList.toggle('hidden', name !== 'capture');
+                muteBtn.classList.toggle('flex', name === 'capture');
+            }
+            if (name !== 'capture') {
+                closeScreenLightPopover();
+            }
+
+            const stepBar = document.getElementById('stepBar');
+            if (name === 'welcome') {
+                stepBar.classList.add('hidden');
+                stepBar.classList.remove('flex');
+                return;
+            }
+
+            stepBar.classList.remove('hidden');
+            stepBar.classList.add('flex');
+
+            const map = { layout: 1, capture: 2, customize: 3 };
+            updateStepBar(map[name] || 1);
+        }
+
+        /* ----------------------------------------
+         * Static Screen Light (Background Fill Flash)
+         * ---------------------------------------- */
+        function initScreenLightSwatches() {
+            const container = document.getElementById('screenLightSwatches');
+            if (!container) return;
+            const customLabel = container.querySelector('label');
+
+            SCREEN_LIGHT_COLORS.forEach(({ name, hex }) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.title = name;
+                btn.dataset.lightHex = hex;
+                btn.style.backgroundColor = hex;
+                btn.className = 'light-swatch w-7 h-7 sm:w-6 sm:h-6 shrink-0 rounded-full border border-black/15 cursor-pointer focus:outline-none';
+                btn.addEventListener('click', () => setScreenLightColor(hex, name));
+                container.insertBefore(btn, customLabel);
+            });
+            updateScreenLightUI();
+        }
+
+        function toggleScreenLight() {
+            STATE.screenLightEnabled = !STATE.screenLightEnabled;
+            applyScreenLight();
+            updateScreenLightUI();
+            showToast(STATE.screenLightEnabled
+                ? `Screen Light On · ${STATE.screenLightName}`
+                : 'Screen Light Off');
+        }
+
+        function setScreenLightColor(hex, name = 'Custom') {
+            STATE.screenLightColor = hex;
+            STATE.screenLightName = name;
+            STATE.screenLightEnabled = true;
+            applyScreenLight();
+            updateScreenLightUI();
+            showToast(`Static Light · ${name}`);
+        }
+
+        function applyScreenLight() {
+            if (STATE.currentScreen === 'capture' && STATE.screenLightEnabled) {
+                document.body.style.backgroundColor = STATE.screenLightColor;
+            } else {
+                document.body.style.backgroundColor = STATE.defaultBg;
+            }
+        }
+
+        function toggleScreenLightPopover(event) {
+            if (event) event.stopPropagation();
+            const popover = document.getElementById('screenLightPopover');
+            if (!popover) return;
+            popover.classList.toggle('hidden');
+        }
+
+        function closeScreenLightPopover() {
+            const popover = document.getElementById('screenLightPopover');
+            if (popover) popover.classList.add('hidden');
+        }
+
+        // Close popover when clicking outside
+        document.addEventListener('click', (e) => {
+            const popover = document.getElementById('screenLightPopover');
+            const btn = document.getElementById('screenLightHeaderBtn');
+            if (!popover || popover.classList.contains('hidden')) return;
+            if (!popover.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                closeScreenLightPopover();
+            }
+        });
+
+        function updateScreenLightUI() {
+            const toggleBtn = document.getElementById('screenLightToggle');
+            const nameLabel = document.getElementById('screenLightNameLabel');
+            const btnDot = document.getElementById('screenLightBtnDot');
+            if (toggleBtn) {
+                if (STATE.screenLightEnabled) {
+                    toggleBtn.textContent = 'On';
+                    toggleBtn.className = 'btn-studio px-2.5 py-1 rounded-full font-mono text-[10px] font-semibold bg-obsidian text-white transition-all';
+                } else {
+                    toggleBtn.textContent = 'Off';
+                    toggleBtn.className = 'btn-studio px-2.5 py-1 rounded-full font-mono text-[10px] font-semibold bg-neutral-200/80 text-slateMuted transition-all';
+                }
+            }
+            if (nameLabel) {
+                nameLabel.textContent = STATE.screenLightEnabled
+                    ? `· ${STATE.screenLightName}`
+                    : '· Off';
+            }
+            if (btnDot) {
+                btnDot.style.backgroundColor = STATE.screenLightEnabled
+                    ? STATE.screenLightColor
+                    : '#E5E7EB';
+            }
+
+            document.querySelectorAll('#screenLightSwatches .light-swatch').forEach(el => {
+                const hex = el.dataset.lightHex;
+                if (!hex) return;
+                el.classList.toggle('selected', STATE.screenLightEnabled && hex.toLowerCase() === STATE.screenLightColor.toLowerCase());
+            });
+        }
+
+        function updateStepBar(activeStep) {
+            for (let i = 1; i <= 4; i++) {
+                const el = document.getElementById(`step-${i}`);
+                if (!el) continue;
+                if (i === activeStep) {
+                    el.className = 'step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-semibold bg-obsidian text-white transition-all flex items-center gap-1 sm:gap-1.5';
+                } else if (i < activeStep) {
+                    el.className = 'step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium text-obsidian transition-all flex items-center gap-1 sm:gap-1.5';
+                } else {
+                    el.className = 'step-item px-2 sm:px-3 py-1 rounded-full font-mono text-[10px] sm:text-[11px] font-medium text-slateMuted/60 transition-all flex items-center gap-1 sm:gap-1.5';
+                }
+            }
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            document.getElementById('toastText').textContent = msg;
+            box.classList.remove('opacity-0', 'pointer-events-none');
+            clearTimeout(box._timer);
+            box._timer = setTimeout(() => {
+                box.classList.add('opacity-0', 'pointer-events-none');
+            }, 2200);
+        }
+
+        /* ----------------------------------------
+         * Layout Selection
+         * ---------------------------------------- */
+        function selectLayout(layoutKey) {
+            STATE.layout = layoutKey;
+            STATE.shotsRequired = LAYOUT_META[layoutKey].shots;
+            STATE.capturedPhotos = [];
+            updateCaptureUI();
+            goToScreen('capture');
+            startCamera();
+        }
+
+        function loadDemoModeDirect() {
+            STATE.layout = '1x4';
+            STATE.shotsRequired = 4;
+            generateDemoShots();
+        }
+
+        /* ----------------------------------------
+         * Camera Controller & Fallbacks
+         * ---------------------------------------- */
+        async function startCamera() {
+            const video = document.getElementById('videoFeed');
+            const fallback = document.getElementById('cameraFallback');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                video.classList.add('hidden');
+                fallback.classList.remove('hidden');
+                fallback.classList.add('flex');
+                return;
+            }
+
+            // Stop any existing stream before opening the new camera
+            stopCamera();
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: STATE.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
+                    audio: false
+                });
+                STATE.stream = stream;
+                video.srcObject = stream;
+                video.classList.remove('hidden');
+                fallback.classList.add('hidden');
+                fallback.classList.remove('flex');
+                updateSwitchCameraUI();
+            } catch (err) {
+                video.classList.add('hidden');
+                fallback.classList.remove('hidden');
+                fallback.classList.add('flex');
+                showToast('Camera unavailable — upload or try demo');
+            }
+        }
+
+        async function switchCamera() {
+            if (STATE.isCountingDown) return;
+            const prevMode = STATE.facingMode;
+            STATE.facingMode = STATE.facingMode === 'user' ? 'environment' : 'user';
+            // Auto-mirror front camera, un-mirror back camera for natural preview
+            STATE.isMirrored = STATE.facingMode === 'user';
+            document.getElementById('videoFeed').classList.toggle('-scale-x-100', STATE.isMirrored);
+
+            const switchBtn = document.getElementById('switchCamBtn');
+            if (switchBtn) switchBtn.disabled = true;
+
+            try {
+                stopCamera();
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: STATE.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
+                    audio: false
+                });
+                const video = document.getElementById('videoFeed');
+                STATE.stream = stream;
+                video.srcObject = stream;
+                video.classList.remove('hidden');
+                document.getElementById('cameraFallback').classList.add('hidden');
+                document.getElementById('cameraFallback').classList.remove('flex');
+                updateSwitchCameraUI();
+                showToast(STATE.facingMode === 'user' ? 'Front camera' : 'Back camera');
+            } catch (err) {
+                STATE.facingMode = prevMode;
+                STATE.isMirrored = STATE.facingMode === 'user';
+                document.getElementById('videoFeed').classList.toggle('-scale-x-100', STATE.isMirrored);
+                await startCamera();
+                showToast('No other camera found on this device');
+            } finally {
+                if (switchBtn) switchBtn.disabled = false;
+            }
+        }
+
+        function updateSwitchCameraUI() {
+            const label = document.getElementById('switchCamLabel');
+            if (label) {
+                label.textContent = STATE.facingMode === 'user' ? 'Front' : 'Back';
+            }
+        }
+
+        function stopCamera() {
+            if (STATE.stream) {
+                STATE.stream.getTracks().forEach(track => track.stop());
+                STATE.stream = null;
+            }
+        }
+
+        function stopCameraAndGo(screen) {
+            stopCamera();
+            STATE.isCountingDown = false;
+            goToScreen(screen);
+        }
+
+        function toggleMirror() {
+            STATE.isMirrored = !STATE.isMirrored;
+            document.getElementById('videoFeed').classList.toggle('-scale-x-100', STATE.isMirrored);
+        }
+
+        function setTimer(sec) {
+            STATE.timerSeconds = sec;
+            const b3 = document.getElementById('timer3Btn');
+            const b5 = document.getElementById('timer5Btn');
+            if (sec === 3) {
+                b3.className = 'px-3 py-1 rounded-full font-mono text-[11px] font-medium bg-obsidian text-white transition-all';
+                b5.className = 'px-3 py-1 rounded-full font-mono text-[11px] font-medium text-slateMuted hover:text-obsidian transition-all';
+            } else {
+                b5.className = 'px-3 py-1 rounded-full font-mono text-[11px] font-medium bg-obsidian text-white transition-all';
+                b3.className = 'px-3 py-1 rounded-full font-mono text-[11px] font-medium text-slateMuted hover:text-obsidian transition-all';
+            }
+        }
+
+        /* ----------------------------------------
+         * Countdown & Capture
+         * ---------------------------------------- */
+        function triggerFlash() {
+            // When static screen light is enabled, keep background steady with no harsh flash
+            if (STATE.screenLightEnabled) return;
+            const flash = document.getElementById('flashOverlay');
+            flash.classList.remove('flash-active');
+            void flash.offsetWidth;
+            flash.classList.add('flash-active');
+        }
+
+        function startCountdown() {
+            if (STATE.isCountingDown) return;
+            if (STATE.capturedPhotos.length >= STATE.shotsRequired) {
+                proceedToCustomize();
+                return;
+            }
+            if (!STATE.stream) {
+                showToast('Upload photos or use demo shots');
+                return;
+            }
+
+            STATE.isCountingDown = true;
+            const overlay = document.getElementById('countdownOverlay');
+            const numEl = document.getElementById('countdownNumber');
+            const labelEl = document.getElementById('countdownLabel');
+            let count = STATE.timerSeconds;
+
+            overlay.classList.remove('hidden');
+
+            const tick = () => {
+                numEl.textContent = count > 0 ? count : '●';
+                labelEl.textContent = count === 1 ? 'Hold still' : (count > 0 ? 'Ready' : 'Captured');
+                numEl.classList.remove('countdown-animate');
+                void numEl.offsetWidth;
+                numEl.classList.add('countdown-animate');
+                playBeep(count === 1);
+
+                if (count <= 0) {
+                    overlay.classList.add('hidden');
+                    STATE.isCountingDown = false;
+                    captureFrame();
+                    return;
+                }
+                count--;
+                setTimeout(tick, 900);
+            };
+
+            tick();
+        }
+
+        function captureFrame() {
+            const video = document.getElementById('videoFeed');
+            const canvas = document.getElementById('captureCanvas');
+            const ctx = canvas.getContext('2d');
+
+            const targetW = 800;
+            const targetH = 600;
+            canvas.width = targetW;
+            canvas.height = targetH;
+
+            const vw = video.videoWidth || 640;
+            const vh = video.videoHeight || 480;
+            const vr = vw / vh;
+            const tr = targetW / targetH;
+            let sx = 0, sy = 0, sw = vw, sh = vh;
+
+            if (vr > tr) {
+                sw = vh * tr;
+                sx = (vw - sw) / 2;
+            } else {
+                sh = vw / tr;
+                sy = (vh - sh) / 2;
+            }
+
+            ctx.save();
+            if (STATE.isMirrored) {
+                ctx.translate(targetW, 0);
+                ctx.scale(-1, 1);
+            }
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+            ctx.restore();
+
+            triggerFlash();
+            playShutterSound();
+
+            STATE.capturedPhotos.push(canvas.toDataURL('image/jpeg', 0.92));
+            updateCaptureUI();
+
+            if (STATE.capturedPhotos.length === STATE.shotsRequired) {
+                setTimeout(() => proceedToCustomize(), 700);
+            }
+        }
+
+        function retakeLastShot() {
+            if (STATE.capturedPhotos.length > 0 && !STATE.isCountingDown) {
+                STATE.capturedPhotos.pop();
+                updateCaptureUI();
+                showToast('Last shot removed');
+            }
+        }
+
+        function updateCaptureUI() {
+            const count = STATE.capturedPhotos.length;
+            const req = STATE.shotsRequired;
+            document.getElementById('shotCounterText').textContent =
+                count >= req ? `${req} of ${req} Complete` : `Photo ${count + 1} of ${req}`;
+
+            const dotsEl = document.getElementById('progressDots');
+            dotsEl.innerHTML = '';
+            for (let i = 0; i < req; i++) {
+                const dot = document.createElement('div');
+                dot.className = `w-2 h-2 rounded-full transition-all ${i < count ? 'bg-obsidian' : 'bg-black/15'}`;
+                dotsEl.appendChild(dot);
+            }
+
+            const thumbsEl = document.getElementById('takenThumbs');
+            thumbsEl.innerHTML = '';
+            STATE.capturedPhotos.forEach((src) => {
+                const img = document.createElement('img');
+                img.src = src;
+                img.className = 'w-12 h-9 sm:w-14 sm:h-10 object-cover rounded-lg hairline shadow-sm';
+                thumbsEl.appendChild(img);
+            });
+
+            document.getElementById('retakeLastBtn').disabled = count === 0;
+            document.getElementById('finishShotsBtn').disabled = count < req;
+        }
+
+        /* ----------------------------------------
+         * Demo Mode & File Upload
+         * ---------------------------------------- */
+        function generateDemoShots() {
+            const frames = [
+                { bg: '#F2F0EC', fg: '#111111', title: '01 / POSE', sub: 'SOFT LIGHT' },
+                { bg: '#E4E2DD', fg: '#111111', title: '02 / SMILE', sub: 'PORTRAIT' },
+                { bg: '#1E1E1E', fg: '#F7F7F5', title: '03 / CANDID', sub: 'MONOCHROME' },
+                { bg: '#D6D9D5', fg: '#111111', title: '04 / FRAME', sub: 'SELF STUDIO' }
+            ];
+
+            STATE.capturedPhotos = [];
+            const canvas = document.getElementById('captureCanvas');
+            canvas.width = 800;
+            canvas.height = 600;
+            const ctx = canvas.getContext('2d');
+
+            for (let i = 0; i < STATE.shotsRequired; i++) {
+                const f = frames[i % frames.length];
+                ctx.fillStyle = f.bg;
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Subtle studio crosshair
+                ctx.strokeStyle = f.fg;
+                ctx.globalAlpha = 0.14;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(48, 48, 704, 504);
+
+                ctx.beginPath();
+                ctx.arc(400, 275, 92, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = f.fg;
+                ctx.textAlign = 'center';
+                ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(f.title, 400, 282);
+
+                ctx.globalAlpha = 0.55;
+                ctx.font = '500 16px "JetBrains Mono", monospace';
+                ctx.fillText(f.sub, 400, 322);
+                ctx.globalAlpha = 1;
+
+                STATE.capturedPhotos.push(canvas.toDataURL('image/jpeg', 0.9));
+            }
+
+            stopCamera();
+            showToast('Demo portraits loaded');
+            proceedToCustomize();
+        }
+
+        function handleFileUpload(event) {
+            const files = Array.from(event.target.files).slice(0, STATE.shotsRequired);
+            if (!files.length) return;
+
+            let loaded = 0;
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    if (STATE.capturedPhotos.length < STATE.shotsRequired) {
+                        STATE.capturedPhotos.push(e.target.result);
+                    }
+                    loaded++;
+                    if (loaded === files.length) {
+                        updateCaptureUI();
+                        if (STATE.capturedPhotos.length === STATE.shotsRequired) {
+                            stopCamera();
+                            proceedToCustomize();
+                        }
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+
+        /* ----------------------------------------
+         * Customize & Canvas Strip Compositor
+         * ---------------------------------------- */
+        function proceedToCustomize() {
+            stopCamera();
+            goToScreen('customize');
+            renderStrip();
+        }
+
+        function setFrameColor(bg, text, label = '') {
+            STATE.frameBg = bg;
+            STATE.frameText = text;
+            const nameEl = document.getElementById('frameColorName');
+            if (nameEl) nameEl.textContent = label || bg.toUpperCase();
+            document.querySelectorAll('#frameColorOptions .color-swatch').forEach(btn => {
+                if (btn.dataset.color && btn.dataset.color.toLowerCase() === bg.toLowerCase()) {
+                    btn.classList.add('ring-2', 'ring-obsidian', 'ring-offset-2');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-obsidian', 'ring-offset-2');
+                }
+            });
+            renderStrip();
+        }
+
+        function setCustomFrameColor(hex) {
+            // Auto-choose readable caption text color based on frame luminance
+            const c = hex.replace('#', '');
+            const r = parseInt(c.substr(0, 2), 16);
+            const g = parseInt(c.substr(2, 2), 16);
+            const b = parseInt(c.substr(4, 2), 16);
+            const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            const textColor = luminance > 0.58 ? '#111111' : '#FFFFFF';
+            setFrameColor(hex, textColor, 'Custom');
+        }
+
+        function setFilter(filterKey) {
+            STATE.filter = filterKey;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.id === `filter-${filterKey}`) {
+                    btn.className = 'filter-btn py-2 rounded-xl text-[11px] font-semibold bg-obsidian text-white transition-all';
+                } else {
+                    btn.className = 'filter-btn py-2 rounded-xl text-[11px] font-medium bg-alabaster text-obsidian hairline hover:bg-neutral-200/60 transition-all';
+                }
+            });
+            renderStrip();
+        }
+
+        function loadImage(src) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.src = src;
+            });
+        }
+
+        async function renderStrip() {
+            const canvas = document.getElementById('stripCanvas');
+            const ctx = canvas.getContext('2d');
+            const showStamp = document.getElementById('toggleStamp').checked;
+            const caption = document.getElementById('captionInput').value.trim();
+
+            const photos = await Promise.all(STATE.capturedPhotos.map(loadImage));
+            if (!photos.length) return;
+
+            const pad = 42;
+            const gap = 22;
+            // Always reserve space for the built-in Quadra logo & name at bottom center
+            const footerH = showStamp ? 148 : 112;
+            let cw, ch, cellW, cellH;
+
+            if (STATE.layout === '1x4') {
+                cellW = 540; cellH = 405;
+                cw = cellW + pad * 2;
+                ch = pad + (cellH * 4) + (gap * 3) + footerH;
+            } else if (STATE.layout === '1x3') {
+                cellW = 560; cellH = 420;
+                cw = cellW + pad * 2;
+                ch = pad + (cellH * 3) + (gap * 2) + footerH;
+            } else if (STATE.layout === '2x2') {
+                cellW = 480; cellH = 360;
+                cw = (cellW * 2) + gap + (pad * 2);
+                ch = pad + (cellH * 2) + gap + footerH;
+            } else { // 1x1 Polaroid
+                cellW = 680; cellH = 620;
+                cw = cellW + pad * 2;
+                ch = pad + cellH + (showStamp ? 186 : 138);
+            }
+
+            canvas.width = cw;
+            canvas.height = ch;
+
+            // Background Frame
+            ctx.fillStyle = STATE.frameBg;
+            ctx.fillRect(0, 0, cw, ch);
+
+            // Photos with cover crop & cross-browser pixel filter (works on iOS Safari & Android)
+            photos.forEach((img, idx) => {
+                let x = pad, y = pad;
+                if (STATE.layout === '1x4' || STATE.layout === '1x3') {
+                    y = pad + idx * (cellH + gap);
+                } else if (STATE.layout === '2x2') {
+                    x = pad + (idx % 2) * (cellW + gap);
+                    y = pad + Math.floor(idx / 2) * (cellH + gap);
+                }
+
+                const ir = img.width / img.height;
+                const cr = cellW / cellH;
+                let sx = 0, sy = 0, sw = img.width, sh = img.height;
+                if (ir > cr) {
+                    sw = img.height * cr;
+                    sx = (img.width - sw) / 2;
+                } else {
+                    sh = img.width / cr;
+                    sy = (img.height - sh) / 2;
+                }
+                ctx.drawImage(img, sx, sy, sw, sh, x, y, cellW, cellH);
+                applyPixelFilter(ctx, x, y, cellW, cellH, STATE.filter);
+            });
+
+            // Built-in Quadra Logo & Name (Always centered at the bottom)
+            const centerX = cw / 2;
+            const logoY = showStamp
+                ? (ch - (STATE.layout === '1x1' ? 112 : 94))
+                : (ch - (STATE.layout === '1x1' ? 70 : 56));
+            const iconSize = 30;
+            const iconGap = 10;
+            const brandText = 'QUADRA';
+
+            ctx.save();
+            ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+            const textMetrics = ctx.measureText(brandText);
+            const totalBrandW = iconSize + iconGap + textMetrics.width;
+            const startX = centerX - totalBrandW / 2;
+            const iconX = startX;
+            const iconY = logoY - iconSize / 2;
+
+            // Rounded-square Q logo mark
+            const radius = 8;
+            ctx.fillStyle = STATE.frameText;
+            ctx.beginPath();
+            ctx.moveTo(iconX + radius, iconY);
+            ctx.lineTo(iconX + iconSize - radius, iconY);
+            ctx.quadraticCurveTo(iconX + iconSize, iconY, iconX + iconSize, iconY + radius);
+            ctx.lineTo(iconX + iconSize, iconY + iconSize - radius);
+            ctx.quadraticCurveTo(iconX + iconSize, iconY + iconSize, iconX + iconSize - radius, iconY + iconSize);
+            ctx.lineTo(iconX + radius, iconY + iconSize);
+            ctx.quadraticCurveTo(iconX, iconY + iconSize, iconX, iconY + iconSize - radius);
+            ctx.lineTo(iconX, iconY + radius);
+            ctx.quadraticCurveTo(iconX, iconY, iconX + radius, iconY);
+            ctx.closePath();
+            ctx.fill();
+
+            // "Q" letter inside logo mark (inverted to frameBg)
+            ctx.fillStyle = STATE.frameBg;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 17px "JetBrains Mono", monospace';
+            ctx.fillText('Q', iconX + iconSize / 2, logoY + 1);
+
+            // "QUADRA" wordmark next to logo
+            ctx.fillStyle = STATE.frameText;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(brandText, iconX + iconSize + iconGap, logoY + 1);
+            ctx.restore();
+
+            // Optional Caption & Date Stamp below built-in logo
+            if (showStamp) {
+                ctx.fillStyle = STATE.frameText;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'alphabetic';
+                const baseY = ch - (STATE.layout === '1x1' ? 54 : 42);
+                const stampText = caption ? `${caption.toUpperCase()} · ${STATE.dateString}` : STATE.dateString;
+
+                ctx.font = '500 14px "JetBrains Mono", monospace';
+                ctx.globalAlpha = 0.65;
+                ctx.fillText(stampText, centerX, baseY);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        function downloadStrip() {
+            updateStepBar(4);
+            const canvas = document.getElementById('stripCanvas');
+            const link = document.createElement('a');
+            link.download = `quadra-${STATE.layout}-${Date.now()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast('High-res PNG saved');
+        }
+
+        function startNewSession() {
+            STATE.capturedPhotos = [];
+            goToScreen('layout');
+        }
+
+        /* ----------------------------------------
+         * Initialize Static Screen Light Swatches
+         * ---------------------------------------- */
+        initScreenLightSwatches();
+    </script>
+</body>
+</html>
