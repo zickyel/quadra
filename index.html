@@ -590,12 +590,15 @@
 
                 <!-- Download & New Session Actions -->
                 <div class="flex flex-col gap-2.5 pt-2">
-                    <button onclick="downloadStrip()" class="btn-studio w-full py-3.5 rounded-2xl bg-obsidian text-white font-semibold text-sm shadow-print hover:bg-neutral-800 flex items-center justify-center gap-2">
+                    <button onclick="downloadStrip()" id="downloadStripBtn" class="btn-studio w-full py-3.5 rounded-2xl bg-obsidian text-white font-semibold text-sm shadow-print hover:bg-neutral-800 flex items-center justify-center gap-2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
                         </svg>
-                        <span>Download PNG</span>
+                        <span id="downloadStripLabel">Download PNG</span>
                     </button>
+                    <p id="iosSaveHint" class="hidden text-center text-[11px] leading-snug text-slateMuted">
+                        On iOS, tap <strong class="font-semibold text-obsidian">Save Image</strong> in the share menu to save to Photos.
+                    </p>
                     <button onclick="startNewSession()" class="btn-studio w-full py-3 rounded-2xl bg-white hairline text-obsidian font-medium text-xs hover:bg-neutral-50 transition-colors">
                         New Session / Retake
                     </button>
@@ -604,6 +607,37 @@
         </section>
 
     </main>
+
+    <!-- iOS Save to Photos Fallback Modal -->
+    <div id="iosSaveModal" onclick="if (event.target === this) closeIOSSaveModal()" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-3xl p-5 shadow-card hairline flex flex-col items-center gap-4 max-h-[92vh] overflow-y-auto">
+            <div class="w-full flex items-center justify-between">
+                <div>
+                    <p class="font-mono text-[10px] uppercase tracking-widest text-slateMuted">Save to Gallery</p>
+                    <h3 class="text-base font-bold text-obsidian leading-tight">Press &amp; hold to save</h3>
+                </div>
+                <button type="button" onclick="closeIOSSaveModal()" aria-label="Close save preview" class="w-8 h-8 rounded-full bg-alabaster hairline flex items-center justify-center text-obsidian hover:bg-neutral-200/70 transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <div class="w-full p-2.5 bg-alabaster rounded-2xl hairline flex items-center justify-center">
+                <img id="iosSavePreview" alt="Quadra photobooth strip preview" class="max-h-[52vh] w-auto h-auto rounded-sm shadow-print select-auto" style="-webkit-touch-callout: default; -webkit-user-select: auto;">
+            </div>
+            <p class="text-center text-xs text-slateMuted leading-relaxed">
+                Press and hold the image above, then choose <strong class="font-semibold text-obsidian">Save to Photos</strong> (or <strong class="font-semibold text-obsidian">Add to Photos</strong>).
+            </p>
+            <div class="w-full flex flex-col gap-2">
+                <button type="button" onclick="downloadFromIOSSaveModal()" class="btn-studio w-full py-2.5 rounded-xl bg-obsidian text-white font-semibold text-xs hover:bg-neutral-800 transition-colors">
+                    Save PNG to Files instead
+                </button>
+                <button type="button" onclick="closeIOSSaveModal()" class="btn-studio w-full py-2.5 rounded-xl bg-white hairline text-obsidian font-medium text-xs hover:bg-neutral-50 transition-colors">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- Hidden Capture Canvas -->
     <canvas id="captureCanvas" class="hidden"></canvas>
@@ -1537,13 +1571,92 @@
             }
         }
 
-        function downloadStrip() {
+        function isIOSDevice() {
+            const ua = navigator.userAgent || '';
+            const isClassicIOS = /iPad|iPhone|iPod/.test(ua);
+            const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+            return isClassicIOS || isIPadOS;
+        }
+
+        function dataURLToFile(dataUrl, filename) {
+            const [header, base64Data] = dataUrl.split(',');
+            const mimeMatch = header.match(/data:([^;]+);/);
+            const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+            const binary = atob(base64Data);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return new File([bytes], filename, { type: mime });
+        }
+
+        function triggerFileDownload(dataUrl, filename) {
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = dataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        let _lastIOSSaveData = { dataUrl: '', filename: '' };
+
+        function openIOSSaveModal(dataUrl, filename) {
+            _lastIOSSaveData = { dataUrl, filename };
+            const preview = document.getElementById('iosSavePreview');
+            const modal = document.getElementById('iosSaveModal');
+            if (preview) preview.src = dataUrl;
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeIOSSaveModal() {
+            const modal = document.getElementById('iosSaveModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function downloadFromIOSSaveModal() {
+            if (_lastIOSSaveData.dataUrl) {
+                triggerFileDownload(_lastIOSSaveData.dataUrl, _lastIOSSaveData.filename);
+                showToast('PNG saved to Files');
+            }
+        }
+
+        function initIOSSaveUI() {
+            if (!isIOSDevice()) return;
+            const label = document.getElementById('downloadStripLabel');
+            const hint = document.getElementById('iosSaveHint');
+            if (label) label.textContent = 'Save to Photos / PNG';
+            if (hint) hint.classList.remove('hidden');
+        }
+
+        async function downloadStrip() {
             updateStepBar(4);
             const canvas = document.getElementById('stripCanvas');
-            const link = document.createElement('a');
-            link.download = `quadra-${STATE.layout}-${Date.now()}.png`;
-            link.href = canvas.toDataURL('image/png');
-            link.click();
+            const filename = `quadra-${STATE.layout}-${Date.now()}.png`;
+            const dataUrl = canvas.toDataURL('image/png');
+
+            if (isIOSDevice()) {
+                try {
+                    const file = dataURLToFile(dataUrl, filename);
+                    if (navigator.canShare && navigator.canShare({ files: [file] }) && typeof navigator.share === 'function') {
+                        await navigator.share({
+                            files: [file],
+                            title: 'Quadra Photobooth Strip'
+                        });
+                        showToast('Share menu opened');
+                        return;
+                    }
+                } catch (err) {
+                    if (err && err.name === 'AbortError') {
+                        return;
+                    }
+                }
+                // Fallback for iOS in-app browsers or older iOS / non-HTTPS contexts
+                openIOSSaveModal(dataUrl, filename);
+                return;
+            }
+
+            triggerFileDownload(dataUrl, filename);
             showToast('High-res PNG saved');
         }
 
@@ -1553,9 +1666,13 @@
         }
 
         /* ----------------------------------------
-         * Initialize Static Screen Light Swatches
+         * Initialize Static Screen Light Swatches & iOS Save UI
          * ---------------------------------------- */
         initScreenLightSwatches();
+        initIOSSaveUI();
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeIOSSaveModal();
+        });
     </script>
 </body>
 </html>
